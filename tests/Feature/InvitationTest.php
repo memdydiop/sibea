@@ -71,7 +71,7 @@ test('invited user can set a password from the signed link', function () {
 
     $this->get(invitationUrl($user))->assertOk()->assertSee('Définir votre mot de passe');
 
-    session()->put('invitation_verified_'.$user->id, true);
+    session()->put('invitation_verified_'.$user->id, now()->addDays(7)->timestamp);
 
     Livewire::test('pages::invitation', ['user' => $user])
         ->set('password', 'N0uveau-P@ssword!')
@@ -123,7 +123,7 @@ test('invitation save without a prior signed link is forbidden', function () {
 test('suspended user cannot use the invitation link', function () {
     $user = User::factory()->create(['password_changed_at' => null]);
 
-    session()->put('invitation_verified_'.$user->id, true);
+    session()->put('invitation_verified_'.$user->id, now()->addDays(7)->timestamp);
 
     $component = Livewire::test('pages::invitation', ['user' => $user]);
 
@@ -136,4 +136,17 @@ test('suspended user cannot use the invitation link', function () {
         ->set('password_confirmation', 'N0uveau-P@ssword!')
         ->call('save')
         ->assertForbidden();
+});
+
+test('invitation save rejects an expired session grant', function () {
+    $user = User::factory()->create(['password_changed_at' => null]);
+    session()->put('invitation_verified_'.$user->id, now()->subSecond()->timestamp);
+
+    Livewire::test('pages::invitation', ['user' => $user])
+        ->set('password', 'N0uveau-P@ssword!')
+        ->set('password_confirmation', 'N0uveau-P@ssword!')
+        ->call('save')
+        ->assertForbidden();
+
+    expect($user->fresh()->password_changed_at)->toBeNull();
 });

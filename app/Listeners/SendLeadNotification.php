@@ -44,7 +44,7 @@ class SendLeadNotification implements ShouldQueue
             $notifiable = $lead->assignedTo;
 
             if ($notifiable !== null) {
-                $notifiable->notify(new NewLeadNotification($lead));
+                $notifiable->notifyNow(new NewLeadNotification($lead));
 
                 return;
             }
@@ -54,7 +54,9 @@ class SendLeadNotification implements ShouldQueue
             $address = (string) config('leads.notification_email');
 
             if (filter_var($address, FILTER_VALIDATE_EMAIL) !== false) {
-                Notification::route('mail', $address)->notify(new NewLeadNotification($lead));
+                Notification::sendNow(Notification::route('mail', $address), new NewLeadNotification($lead));
+            } else {
+                throw new \RuntimeException('Adresse de notification des prospects invalide.');
             }
         } catch (Throwable $e) {
             // Échec réel d'envoi : on libère le verrou pour laisser le retry notifier.

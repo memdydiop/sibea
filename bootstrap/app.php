@@ -15,9 +15,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // En prod derrière Cloud/LB, pinez les proxies via TRUSTED_PROXIES
-        // (IPs séparées par virgule). '*' par défaut = comportement actuel.
-        $trusted = trim((string) env('TRUSTED_PROXIES', '*'));
-        $middleware->trustProxies(at: $trusted === '' || $trusted === '*' ? '*' : array_values(array_filter(array_map(fn (string $ip): string => trim($ip), explode(',', $trusted)))));
+        // (IPs séparées par virgule). Vide = aucun proxy de confiance.
+        $trusted = trim((string) env('TRUSTED_PROXIES', ''));
+        $middleware->trustProxies(at: $trusted === '*' ? '*' : array_values(array_filter(array_map(fn (string $ip): string => trim($ip), explode(',', $trusted)))));
 
         $middleware->alias([
             'password.changed' => EnsurePasswordWasChanged::class,

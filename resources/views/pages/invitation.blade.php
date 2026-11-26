@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rules\Password;
 use Livewire\Attributes\Layout;
@@ -23,7 +24,7 @@ new #[Layout('layouts::auth')] #[Title('Invitation')] class extends Component
         // (`/livewire/update`) ne portent pas la signature. On mémorise donc
         // en session qu'un lien signé valide a été présenté pour ce compte.
         if (request()->hasValidSignature()) {
-            session()->put($this->sessionKey($user), true);
+            session()->put($this->sessionKey($user), (int) request()->query('expires'));
         }
 
         $this->user = $user;
@@ -33,7 +34,8 @@ new #[Layout('layouts::auth')] #[Title('Invitation')] class extends Component
     {
         abort_if($this->user->password_changed_at !== null, 410);
         abort_if($this->user->suspended_at !== null, 403);
-        abort_unless(session()->get($this->sessionKey($this->user)) === true, 403);
+        $expires = session()->get($this->sessionKey($this->user));
+        abort_unless(is_int($expires) && $expires >= now()->timestamp, 403);
 
         $key = 'invitation:'.$this->user->id.'|'.request()->ip();
         if (RateLimiter::tooManyAttempts($key, 5)) {
@@ -47,10 +49,17 @@ new #[Layout('layouts::auth')] #[Title('Invitation')] class extends Component
             'password' => ['required', 'string', 'confirmed', Password::min(12)->letters()->mixedCase()->numbers()->symbols()],
         ]);
 
-        $this->user->update([
-            'password' => $validated['password'],
-            'password_changed_at' => now(),
-        ]);
+        DB::transaction(function () use ($validated, $expires): void {
+            $user = User::query()->lockForUpdate()->findOrFail($this->user->getKey());
+            abort_if($user->password_changed_at !== null, 410);
+            abort_if($user->suspended_at !== null, 403);
+            abort_if($expires < now()->timestamp, 403);
+
+            $user->update([
+                'password' => $validated['password'],
+                'password_changed_at' => now(),
+            ]);
+        });
 
         RateLimiter::clear($key);
         session()->forget($this->sessionKey($this->user));
